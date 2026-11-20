@@ -11,6 +11,14 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
   ]),
+  // open-sse/** deliberately exports an anonymous object as the module default
+  // (provider/handler registry convention) — not a bug, don't flag it.
+  {
+    files: ["open-sse/**/*.js", "open-sse/**/*.mjs"],
+    rules: {
+      "import/no-anonymous-default-export": "off",
+    },
+  },
 ]);
 
 export default eslintConfig;

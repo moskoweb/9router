@@ -37,13 +37,19 @@ const LIVE_CATALOG_PROVIDERS = ["cursor", "cline", "clinepass", "zed"];
 function useLiveProviderModels(isOpen, connectionIds, label) {
   const [models, setModels] = useState([]);
   const idsKey = (connectionIds ?? []).join("|");
+  const shouldFetch = isOpen && idsKey.length > 0;
+
+  // Reset synchronously (render phase) when there's nothing to fetch, instead of a
+  // setState call at the top of the effect body.
+  const [prevShouldFetch, setPrevShouldFetch] = useState(shouldFetch);
+  if (shouldFetch !== prevShouldFetch) {
+    setPrevShouldFetch(shouldFetch);
+    if (!shouldFetch) setModels([]);
+  }
 
   useEffect(() => {
     const ids = idsKey ? idsKey.split("|") : [];
-    if (!isOpen || ids.length === 0) {
-      setModels([]);
-      return undefined;
-    }
+    if (!isOpen || ids.length === 0) return undefined;
 
     let cancelled = false;
     Promise.all(ids.map(async (connectionId) => {
@@ -95,20 +101,20 @@ export default function ModelSelectModal({
   // Live-fetched connections on modal open, fallback to activeProviders prop
   const [fetchedConnections, setFetchedConnections] = useState(null);
 
-  const fetchConnections = async () => {
-    try {
-      const res = await fetch("/api/providers");
-      if (!res.ok) throw new Error(`Failed to fetch providers: ${res.status}`);
-      const data = await res.json();
-      setFetchedConnections(data.connections || []);
-    } catch (error) {
-      console.error("Error fetching providers in ModelSelectModal:", error);
-      setFetchedConnections([]);
-    }
-  };
-
+  // setState calls below run inside the fetch promise chain (async), not synchronously
+  // in the effect body, so this does not trigger react-hooks/set-state-in-effect.
   useEffect(() => {
-    if (isOpen) fetchConnections();
+    if (!isOpen) return;
+    fetch("/api/providers")
+      .then((res) => {
+        if (!res.ok) throw new Error(`Failed to fetch providers: ${res.status}`);
+        return res.json();
+      })
+      .then((data) => setFetchedConnections(data.connections || []))
+      .catch((error) => {
+        console.error("Error fetching providers in ModelSelectModal:", error);
+        setFetchedConnections([]);
+      });
   }, [isOpen]);
 
   const effectiveConnections = useMemo(() => {
@@ -159,68 +165,60 @@ export default function ModelSelectModal({
   const clinepassModels = useLiveProviderModels(isOpen, clinepassConnectionIds, "ClinePass");
   const zedModels = useLiveProviderModels(isOpen, zedConnectionIds, "Zed");
 
-  const fetchCombos = async () => {
-    try {
-      const res = await fetch("/api/combos");
-      if (!res.ok) throw new Error(`Failed to fetch combos: ${res.status}`);
-      const data = await res.json();
-      setCombos(data.combos || []);
-    } catch (error) {
-      console.error("Error fetching combos:", error);
-      setCombos([]);
-    }
-  };
-
   useEffect(() => {
-    if (isOpen) fetchCombos();
+    if (!isOpen) return;
+    fetch("/api/combos")
+      .then((res) => {
+        if (!res.ok) throw new Error(`Failed to fetch combos: ${res.status}`);
+        return res.json();
+      })
+      .then((data) => setCombos(data.combos || []))
+      .catch((error) => {
+        console.error("Error fetching combos:", error);
+        setCombos([]);
+      });
   }, [isOpen]);
 
-  const fetchProviderNodes = async () => {
-    try {
-      const res = await fetch("/api/provider-nodes");
-      if (!res.ok) throw new Error(`Failed to fetch provider nodes: ${res.status}`);
-      const data = await res.json();
-      setProviderNodes(data.nodes || []);
-    } catch (error) {
-      console.error("Error fetching provider nodes:", error);
-      setProviderNodes([]);
-    }
-  };
-
   useEffect(() => {
-    if (isOpen) fetchProviderNodes();
+    if (!isOpen) return;
+    fetch("/api/provider-nodes")
+      .then((res) => {
+        if (!res.ok) throw new Error(`Failed to fetch provider nodes: ${res.status}`);
+        return res.json();
+      })
+      .then((data) => setProviderNodes(data.nodes || []))
+      .catch((error) => {
+        console.error("Error fetching provider nodes:", error);
+        setProviderNodes([]);
+      });
   }, [isOpen]);
 
-  const fetchCustomModels = async () => {
-    try {
-      const res = await fetch("/api/models/custom");
-      if (!res.ok) throw new Error(`Failed to fetch custom models: ${res.status}`);
-      const data = await res.json();
-      setCustomModels(data.models || []);
-    } catch (error) {
-      console.error("Error fetching custom models:", error);
-      setCustomModels([]);
-    }
-  };
-
   useEffect(() => {
-    if (isOpen) fetchCustomModels();
+    if (!isOpen) return;
+    fetch("/api/models/custom")
+      .then((res) => {
+        if (!res.ok) throw new Error(`Failed to fetch custom models: ${res.status}`);
+        return res.json();
+      })
+      .then((data) => setCustomModels(data.models || []))
+      .catch((error) => {
+        console.error("Error fetching custom models:", error);
+        setCustomModels([]);
+      });
   }, [isOpen]);
 
-  const fetchDisabledModels = async () => {
-    try {
-      const res = await fetch("/api/models/disabled");
-      if (!res.ok) throw new Error(`Failed to fetch disabled models: ${res.status}`);
-      const data = await res.json();
-      setDisabledModels(data.disabled || {});
-    } catch (error) {
-      console.error("Error fetching disabled models:", error);
-      setDisabledModels({});
-    }
-  };
-
   useEffect(() => {
-    if (isOpen) fetchDisabledModels();
+    if (!isOpen) return;
+    fetch("/api/models/disabled")
+      .then((res) => {
+        if (!res.ok) throw new Error(`Failed to fetch disabled models: ${res.status}`);
+        return res.json();
+      })
+      .then((data) => setDisabledModels(data.disabled || {}))
+      .catch((error) => {
+        console.error("Error fetching disabled models:", error);
+        setDisabledModels({});
+      });
   }, [isOpen]);
 
   const allProviders = useMemo(() => ({ ...OAUTH_PROVIDERS, ...FREE_PROVIDERS, ...FREE_TIER_PROVIDERS, ...APIKEY_PROVIDERS }), []);
