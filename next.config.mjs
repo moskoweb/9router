@@ -45,6 +45,7 @@ const nextConfig = {
     unoptimized: true
   },
   env: {},
+  reactCompiler: true,
   experimental: {
     // #1529/#1572: LLM clients can send long context or base64 image payloads through /v1 rewrites.
     proxyClientMaxBodySize,
