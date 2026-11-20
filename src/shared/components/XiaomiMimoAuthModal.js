@@ -156,6 +156,8 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
       window.open(data.pageUrl, "mimo-session-login", "width=500,height=760");
       setSessPolling(true);
       const startedAt = now();
+      // Not paused on document.hidden: user is in the popup window mid-login,
+      // so the tab is legitimately hidden while the flow is still active.
       sessTimerRef.current = setInterval(async () => {
         if (now() - startedAt > 14 * 60 * 1000) {
           stopSessionPoll();

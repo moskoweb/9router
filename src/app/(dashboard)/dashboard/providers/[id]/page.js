@@ -466,6 +466,7 @@ export default function ProviderDetailPage() {
     let cancelled = false;
     let pending = false;
     const refresh = async () => {
+      if (typeof document !== "undefined" && document.hidden) return; // pause polling while tab is backgrounded
       if (pending) return;
       pending = true;
       setQuotaRefreshing(true);

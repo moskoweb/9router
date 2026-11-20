@@ -97,6 +97,8 @@ export default function WebLoginButton({ providerId, onConnected, size = "sm" })
     }
   }, [busy, phase, stopPolling]);
 
+  // Not paused on document.hidden: user is often alt-tabbed into the popup window
+  // mid-login, so the tab is legitimately hidden while the flow is still active.
   const poll = useCallback(() => {
     stopPolling();
     timerRef.current = setInterval(async () => {

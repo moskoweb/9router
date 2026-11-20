@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import PropTypes from "prop-types";
 
+// Not paused on document.hidden: this is a visible countdown the user reads directly;
+// pausing would show a stale/wrong number when the tab regains focus.
 export default function CooldownTimer({ until }) {
   const [remaining, setRemaining] = useState("");
 
