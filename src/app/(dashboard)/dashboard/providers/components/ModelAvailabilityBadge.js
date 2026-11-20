@@ -42,7 +42,10 @@ export default function ModelAvailabilityBadge() {
 
   useEffect(() => {
     fetchStatus();
-    const interval = setInterval(fetchStatus, 30000);
+    const interval = setInterval(() => {
+      if (document.hidden) return; // pause polling while tab is backgrounded
+      fetchStatus();
+    }, 30000);
     return () => clearInterval(interval);
   }, [fetchStatus]);
 

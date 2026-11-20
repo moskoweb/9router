@@ -13,12 +13,11 @@ export default function RequestLogger() {
   }, []);
 
   useEffect(() => {
-    let interval;
-    if (autoRefresh) {
-      interval = setInterval(() => {
-        fetchLogs(false);
-      }, 3000);
-    }
+    if (!autoRefresh) return;
+    const interval = setInterval(() => {
+      if (document.hidden) return; // pause polling while tab is backgrounded
+      fetchLogs(false);
+    }, 3000);
     return () => clearInterval(interval);
   }, [autoRefresh]);
 
