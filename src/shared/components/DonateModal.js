@@ -6,15 +6,22 @@ import PropTypes from "prop-types";
 import { GITHUB_CONFIG } from "@/shared/constants/config";
 
 export default function DonateModal({ isOpen, onClose }) {
+  const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const modalRef = useRef(null);
 
+  if (isOpen !== prevIsOpen) {
+    setPrevIsOpen(isOpen);
+    if (isOpen && !data) {
+      setLoading(true);
+      setError("");
+    }
+  }
+
   useEffect(() => {
     if (!isOpen || data) return;
-    setLoading(true);
-    setError("");
     fetch(GITHUB_CONFIG.donateUrl, { cache: "no-store" })
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);

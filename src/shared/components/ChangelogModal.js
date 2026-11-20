@@ -6,15 +6,22 @@ import PropTypes from "prop-types";
 import { GITHUB_CONFIG } from "@/shared/constants/config";
 
 export default function ChangelogModal({ isOpen, onClose }) {
+  const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
   const [html, setHtml] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const modalRef = useRef(null);
 
+  if (isOpen !== prevIsOpen) {
+    setPrevIsOpen(isOpen);
+    if (isOpen && !html) {
+      setLoading(true);
+      setError("");
+    }
+  }
+
   useEffect(() => {
     if (!isOpen || html) return;
-    setLoading(true);
-    setError("");
     Promise.all([
       fetch(GITHUB_CONFIG.changelogUrl).then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);

@@ -9,6 +9,7 @@ import { Modal, Button, Input } from "@/shared/components";
  * Auto-detect and import token from Cursor IDE's local SQLite database
  */
 export default function CursorAuthModal({ isOpen, onSuccess, onClose }) {
+  const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
   const [accessToken, setAccessToken] = useState("");
   const [machineId, setMachineId] = useState("");
   const [error, setError] = useState(null);
@@ -16,38 +17,49 @@ export default function CursorAuthModal({ isOpen, onSuccess, onClose }) {
   const [autoDetecting, setAutoDetecting] = useState(false);
   const [autoDetected, setAutoDetected] = useState(false);
   const [windowsManual, setWindowsManual] = useState(false);
+  // Bumped by the Retry button to re-trigger the detect effect without a function-identity dep.
+  const [detectAttempt, setDetectAttempt] = useState(0);
 
-  const runAutoDetect = async () => {
+  // Reset synchronously when the modal opens (render phase, not inside the effect body) or
+  // when Retry is pressed, so the spinner/flags update before the fetch effect runs.
+  if (isOpen !== prevIsOpen) {
+    setPrevIsOpen(isOpen);
+    if (isOpen) {
+      setAutoDetecting(true);
+      setError(null);
+      setAutoDetected(false);
+      setWindowsManual(false);
+    }
+  }
+
+  const runAutoDetect = () => {
     setAutoDetecting(true);
     setError(null);
     setAutoDetected(false);
     setWindowsManual(false);
-
-    try {
-      const res = await fetch("/api/oauth/cursor/auto-import");
-      const data = await res.json();
-
-      if (data.found) {
-        setAccessToken(data.accessToken);
-        setMachineId(data.machineId);
-        setAutoDetected(true);
-      } else if (data.windowsManual) {
-        setWindowsManual(true);
-      } else {
-        setError(data.error || "Could not auto-detect tokens");
-      }
-    } catch (err) {
-      setError("Failed to auto-detect tokens");
-    } finally {
-      setAutoDetecting(false);
-    }
+    setDetectAttempt((n) => n + 1);
   };
 
-  // Auto-detect tokens when modal opens
+  // Auto-detect tokens when the modal opens or Retry is pressed. All setState calls here
+  // happen inside the fetch callback (async), never synchronously in the effect body.
   useEffect(() => {
     if (!isOpen) return;
-    runAutoDetect();
-  }, [isOpen]);
+    fetch("/api/oauth/cursor/auto-import")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.found) {
+          setAccessToken(data.accessToken);
+          setMachineId(data.machineId);
+          setAutoDetected(true);
+        } else if (data.windowsManual) {
+          setWindowsManual(true);
+        } else {
+          setError(data.error || "Could not auto-detect tokens");
+        }
+      })
+      .catch(() => setError("Failed to auto-detect tokens"))
+      .finally(() => setAutoDetecting(false));
+  }, [isOpen, detectAttempt]);
 
   const handleImportToken = async () => {
     if (!accessToken.trim()) {

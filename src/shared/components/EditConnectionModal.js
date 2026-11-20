@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import PropTypes from "prop-types";
 import Modal from "@/shared/components/Modal";
 import Input from "@/shared/components/Input";
@@ -10,6 +10,8 @@ import { isOpenAICompatibleProvider, isAnthropicCompatibleProvider, AI_PROVIDERS
 import Select from "@/shared/components/Select";
 
 export default function EditConnectionModal({ isOpen, connection, proxyPools, onSave, onClose }) {
+  const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
+  const [prevConnection, setPrevConnection] = useState(connection);
   const [formData, setFormData] = useState({
     name: "",
     priority: 1,
@@ -31,7 +33,9 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
   const [validationResult, setValidationResult] = useState(null);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
+  if (isOpen !== prevIsOpen || connection !== prevConnection) {
+    setPrevIsOpen(isOpen);
+    setPrevConnection(connection);
     if (connection) {
       setFormData({
         name: connection.name || "",
@@ -69,7 +73,7 @@ export default function EditConnectionModal({ isOpen, connection, proxyPools, on
       setTestResult(null);
       setValidationResult(null);
     }
-  }, [connection, isOpen]);
+  }
 
   const isOAuth = connection?.authType === "oauth";
   const isAzure = connection?.provider === "azure";

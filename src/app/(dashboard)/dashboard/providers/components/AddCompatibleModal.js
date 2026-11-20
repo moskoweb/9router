@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import PropTypes from "prop-types";
 import { Badge, Button, Input, Modal, Select } from "@/shared/components";
 
@@ -49,17 +49,24 @@ function AddCompatibleModal({ variant, isOpen, onClose, onCreated }) {
   const [checkModelId, setCheckModelId] = useState("");
   const [validating, setValidating] = useState(false);
   const [validationResult, setValidationResult] = useState(null);
+  const [prevApiType, setPrevApiType] = useState(config.hasApiType ? formData.apiType : undefined);
+  const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
 
-  // openai: reset baseUrl when apiType changes; anthropic: reset checks when opened
-  useEffect(() => {
-    if (config.hasApiType) {
+  // openai: reset baseUrl when apiType changes; anthropic: reset checks when opened.
+  // Render-phase conditional (not inside an effect) avoids the cascading-render lint error.
+  if (config.hasApiType) {
+    if (formData.apiType !== prevApiType) {
+      setPrevApiType(formData.apiType);
       setFormData((prev) => ({ ...prev, baseUrl: config.defaultBaseUrl }));
-    } else if (isOpen) {
+    }
+  } else if (isOpen !== prevIsOpen) {
+    setPrevIsOpen(isOpen);
+    if (isOpen) {
       setValidationResult(null);
       setCheckKey("");
       setCheckModelId("");
     }
-  }, [config.hasApiType ? formData.apiType : isOpen]);
+  }
 
   const handleSubmit = async () => {
     if (!formData.name.trim() || !formData.prefix.trim() || !formData.baseUrl.trim()) return;
