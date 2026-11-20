@@ -326,7 +326,13 @@ export async function getUsageHistory(filter = {}) {
   if (filter.endDate) { conds.push("timestamp <= ?"); params.push(new Date(filter.endDate).toISOString()); }
 
   const where = conds.length ? `WHERE ${conds.join(" AND ")}` : "";
-  const rows = db.all(`SELECT timestamp, provider, model, connectionId, apiKey, endpoint, cost, status, tokens FROM usageHistory ${where} ORDER BY id ASC`, params);
+  // Unfiltered/wide calls used to scan the whole usageHistory table (unbounded
+  // growth over the life of a 9Router install). Cap at a sane default; callers
+  // that genuinely need more can still pass an explicit filter.limit. Query the
+  // most recent rows (id DESC) then re-sort ascending in JS to keep the
+  // existing oldest-first return contract intact.
+  const limit = Math.min(Math.max(parseInt(filter.limit, 10) || 500, 1), 5000);
+  const rows = db.all(`SELECT timestamp, provider, model, connectionId, apiKey, endpoint, cost, status, tokens FROM usageHistory ${where} ORDER BY id DESC LIMIT ?`, [...params, limit]).reverse();
 
   return rows.map((r) => ({
     timestamp: r.timestamp, provider: r.provider, model: r.model,
