@@ -1,6 +1,11 @@
 services:
   9router:
-    image: decolua/9router:latest
+    # Pulls ghcr.io/moskoweb/9router:latest if present locally/remotely; `docker compose build`
+    # (or `--build`) builds from the local Dockerfile instead and tags it with this same name.
+    image: ghcr.io/moskoweb/9router:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
     container_name: 9router
     restart: always
     ports:
