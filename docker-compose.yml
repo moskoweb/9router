@@ -1,8 +1,11 @@
 services:
   9router:
-    # Pulls ghcr.io/moskoweb/9router:latest if present locally/remotely; `docker compose build`
+    # Pulls this tag from GHCR if present locally/remotely; `docker compose build`
     # (or `--build`) builds from the local Dockerfile instead and tags it with this same name.
-    image: ghcr.io/moskoweb/9router:latest
+    # :latest is not published yet — the tag-push workflow only promotes :latest for a
+    # non-prerelease tag (no '-suffix'). Bump this to the newest published vX.Y.Z[-suffix]
+    # tag, or push a plain vX.Y.Z tag upstream to populate :latest.
+    image: ghcr.io/moskoweb/9router:0.5.123-moskoweb.1
     build:
       context: .
       dockerfile: Dockerfile
