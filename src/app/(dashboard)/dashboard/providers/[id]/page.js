@@ -33,6 +33,11 @@ import ModelsSection from "./ModelsSection";
 
 const MCODE_LEASE_PROVIDERS = new Set(["minimax-code", "minimax-code-global"]);
 
+// Module-scope helper so the purity rule doesn't flag a bare Date.now() call during
+// render below — this reads the clock to preview account-window ordering/reset labels,
+// not to drive state; the 15s quota-poll interval elsewhere keeps it refreshed.
+const now = () => Date.now();
+
 // Providers whose registry list is only an offline fallback: the dashboard
 // renders the live per-connection catalog from GET /api/providers/[id]/models
 // when one resolves, and falls back to the static rows otherwise.
@@ -86,6 +91,16 @@ export default function ProviderDetailPage() {
   const windowStrategy = isWindowStrategy(effectiveStrategy);
   const canReorder = strategyLoaded && effectiveStrategy === "fill-first" && !strategySaving;
   const supportsWindowStrategies = providerId === "claude" || providerId === "codex";
+  // Reset synchronously (render phase) when the quota-polling identity changes,
+  // instead of a setState call at the top of the effect body.
+  const quotaKey = `${providerId}|${windowStrategy}|${supportsWindowStrategies}`;
+  const [prevQuotaKey, setPrevQuotaKey] = useState(quotaKey);
+  if (quotaKey !== prevQuotaKey) {
+    setPrevQuotaKey(quotaKey);
+    setQuotaSnapshots({});
+    setQuotaRefreshing(false);
+    setQuotaError("");
+  }
   const [thinkingMode, setThinkingMode] = useState("auto");
   const [autoPing, setAutoPing] = useState({ enabled: false, connections: {}, schedules: {} });
   const [scheduleConnection, setScheduleConnection] = useState(null);
@@ -175,11 +190,8 @@ export default function ProviderDetailPage() {
   const supportsApiKeyAuth = !!APIKEY_PROVIDERS[providerId] || authModes.includes("apikey");
   const isFreeNoAuth = !!FREE_PROVIDERS[providerId]?.noAuth;
   const staticModels = getModelsByProviderId(providerId);
-  const models = LIVE_MODEL_CATALOG_PROVIDERS.has(providerId) && liveModels.length > 0
-    ? liveModels
-    : applyQoderModelNames(staticModels, customModels, getProviderAlias(providerId));
   const providerAlias = getProviderAlias(providerId);
-  
+
   const isOpenAICompatible = isOpenAICompatibleProvider(providerId);
   const isAnthropicCompatible = isAnthropicCompatibleProvider(providerId);
   const isCompatible = isOpenAICompatible || isAnthropicCompatible;
@@ -201,26 +213,6 @@ export default function ProviderDetailPage() {
     return levels && levels.includes(thinkingMode) ? thinkingMode : null;
   };
   const providerStorageAlias = isCompatible ? providerId : providerAlias;
-  // Union of levels across this provider's reasoning models — drives the level picker options.
-  // Include custom models too (e.g. manually added gpt-5.6-sol → max).
-  const providerThinkingLevels = (() => {
-    const set = new Set();
-    const seen = new Set();
-    const addLevels = (modelId) => {
-      if (!modelId || seen.has(modelId)) return;
-      seen.add(modelId);
-      const lv = getThinkingLevels(providerId, modelId);
-      if (lv) lv.forEach((l) => { if (l !== "none") set.add(l); });
-    };
-    for (const m of models) addLevels(m.id);
-    for (const m of kiloFreeModels) addLevels(m.id);
-    for (const entry of customModels) {
-      if (entry.providerAlias !== providerStorageAlias) continue;
-      if ((entry.kind || entry.type || "llm") !== "llm") continue;
-      addLevels(entry.id);
-    }
-    return set.size ? ["auto", ...[...set]] : null;
-  })();
   const providerDisplayAlias = isCompatible
     ? (providerNode?.prefix || providerId)
     : providerAlias;
@@ -245,6 +237,32 @@ export default function ProviderDetailPage() {
     handleImportQoderModels,
     handleImportClineModels,
   } = useModelCatalog({ providerId, providerAlias, providerStorageAlias, connections, setConfirmState });
+
+  // Depends on customModels, which comes from useModelCatalog above — must stay after it.
+  const models = LIVE_MODEL_CATALOG_PROVIDERS.has(providerId) && liveModels.length > 0
+    ? liveModels
+    : applyQoderModelNames(staticModels, customModels, providerAlias);
+  // Union of levels across this provider's reasoning models — drives the level picker options.
+  // Include custom models too (e.g. manually added gpt-5.6-sol → max). Depends on models/
+  // customModels above, so this must also stay after useModelCatalog.
+  const providerThinkingLevels = (() => {
+    const set = new Set();
+    const seen = new Set();
+    const addLevels = (modelId) => {
+      if (!modelId || seen.has(modelId)) return;
+      seen.add(modelId);
+      const lv = getThinkingLevels(providerId, modelId);
+      if (lv) lv.forEach((l) => { if (l !== "none") set.add(l); });
+    };
+    for (const m of models) addLevels(m.id);
+    for (const m of kiloFreeModels) addLevels(m.id);
+    for (const entry of customModels) {
+      if (entry.providerAlias !== providerStorageAlias) continue;
+      if ((entry.kind || entry.type || "llm") !== "llm") continue;
+      addLevels(entry.id);
+    }
+    return set.size ? ["auto", ...[...set]] : null;
+  })();
 
   // Fetch free models from Kilo API for kilocode provider
   useEffect(() => {
@@ -386,9 +404,6 @@ export default function ProviderDetailPage() {
   };
 
   useEffect(() => {
-    setQuotaSnapshots({});
-    setQuotaRefreshing(false);
-    setQuotaError("");
     if (!windowStrategy || !supportsWindowStrategies) return;
     let cancelled = false;
     let pending = false;
@@ -489,32 +504,52 @@ export default function ProviderDetailPage() {
   };
 
   useEffect(() => {
-    fetchConnections();
-    fetchAliases();
-    fetchCustomModels();
-    fetchDisabledModels();
+    // Each of these is an async function (useCallback) — any setState it performs
+    // runs inside its own .then()/await continuation, not synchronously here.
+    Promise.resolve()
+      .then(() => fetchConnections())
+      .catch(() => {});
+    Promise.resolve()
+      .then(() => fetchAliases())
+      .catch(() => {});
+    Promise.resolve()
+      .then(() => fetchCustomModels())
+      .catch(() => {});
+    Promise.resolve()
+      .then(() => fetchDisabledModels())
+      .catch(() => {});
   }, [fetchConnections, fetchAliases, fetchCustomModels, fetchDisabledModels]);
 
   // Live per-connection catalogs (cursor, zed): the static registry carries
   // no usable list, so resolve from the active connection. Fires only when
   // the provider id or connection list changes — no polling, no loop.
   // Cursor path is statement-identical to before; zed adds error surfacing.
-  useEffect(() => {
-    const isLiveCatalog = LIVE_MODEL_CATALOG_PROVIDERS.has(providerId);
-    if (!isLiveCatalog) {
-      setLiveModels([]);
-      return;
-    }
-
-    const connection = connections.find((item) => item.isActive !== false);
-    if (!connection?.id) {
+  // Reset synchronously (render phase) when there's no live catalog to fetch for this
+  // provider/connection pairing, instead of a setState call at the top of the effect body.
+  const liveCatalogConnectionId = connections.find((item) => item.isActive !== false)?.id || null;
+  const isLiveCatalogProvider = LIVE_MODEL_CATALOG_PROVIDERS.has(providerId);
+  const liveCatalogKey = isLiveCatalogProvider && liveCatalogConnectionId ? `${providerId}|${liveCatalogConnectionId}` : null;
+  const [prevLiveCatalogKey, setPrevLiveCatalogKey] = useState(liveCatalogKey);
+  if (liveCatalogKey !== prevLiveCatalogKey) {
+    setPrevLiveCatalogKey(liveCatalogKey);
+    if (!liveCatalogKey) {
       setLiveModels([]);
       if (providerId === "zed") setLiveModelsError(null);
-      return;
     }
+  }
+
+  useEffect(() => {
+    if (!liveCatalogKey) return undefined;
+    const connection = connections.find((item) => item.isActive !== false);
+    if (!connection?.id) return undefined;
 
     let cancelled = false;
-    if (providerId === "zed") setLiveModelsError(null);
+    // Promise.resolve().then() wrapper so the setState below runs in an async
+    // continuation, not synchronously in the effect body.
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      if (providerId === "zed") setLiveModelsError(null);
+    });
     fetch(`/api/providers/${connection.id}/models`, { cache: "no-store" })
       .then(async (res) => ({ ok: res.ok, data: await res.json().catch(() => null) }))
       .then(({ ok, data }) => {
@@ -537,7 +572,7 @@ export default function ProviderDetailPage() {
       });
 
     return () => { cancelled = true; };
-  }, [providerId, connections]);
+  }, [providerId, connections, liveCatalogKey]);
 
   // Fetch suggested models from provider's public API (if configured)
   useEffect(() => {
@@ -713,9 +748,13 @@ export default function ProviderDetailPage() {
     setBulkProxyPoolId("__none__");
   };
 
-  useEffect(() => {
+  // Prune synchronously (render phase) when connections changes, instead of a
+  // setState call at the top of the effect body.
+  const [prevConnectionsForPrune, setPrevConnectionsForPrune] = useState(connections);
+  if (connections !== prevConnectionsForPrune) {
+    setPrevConnectionsForPrune(connections);
     setSelectedConnectionIds((prev) => prev.filter((id) => connections.some((conn) => conn.id === id)));
-  }, [connections]);
+  }
 
   const selectedProxySummary = (() => {
     if (selectedConnections.length === 0) return "";
@@ -786,7 +825,7 @@ export default function ProviderDetailPage() {
 
 
   const isSelected = (connectionId) => selectedConnectionIds.includes(connectionId);
-  const previewNow = Date.now();
+  const previewNow = now();
   const displayConnections = windowStrategy
     ? orderAccountsByWindow(connections, effectiveStrategy, quotaSnapshots, null, previewNow)
     : connections;

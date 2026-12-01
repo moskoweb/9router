@@ -79,8 +79,17 @@ describe("provider account strategy UI controls", () => {
     expect(source).not.toContain("handleRoundRobinToggle");
   });
 
+  it("resets quota state synchronously (render phase) when the polling identity changes", () => {
+    const resetBlock = source.slice(source.indexOf("const quotaKey ="), source.indexOf("  const [thinkingMode, setThinkingMode]"));
+    expect(resetBlock).toContain("if (quotaKey !== prevQuotaKey) {");
+    expect(resetBlock).toContain("setQuotaSnapshots({});");
+    expect(resetBlock).toContain("setQuotaRefreshing(false);");
+    expect(resetBlock).toContain('setQuotaError("");');
+  });
+
   it("polls windows only in supported automatic modes and keeps data on refresh failure", () => {
-    const effect = source.slice(source.indexOf("    setQuotaSnapshots({});"), source.indexOf("  const saveThinkingConfig"));
+    const effectStart = source.indexOf("  useEffect(() => {", source.indexOf("if (!windowStrategy || !supportsWindowStrategies) return;") - 200);
+    const effect = source.slice(effectStart, source.indexOf("  const saveThinkingConfig"));
     expect(effect).toContain("if (!windowStrategy || !supportsWindowStrategies) return;");
     expect(effect).toContain("setInterval(refresh, 15000)");
     expect(effect).toContain("clearInterval(interval)");
@@ -90,7 +99,7 @@ describe("provider account strategy UI controls", () => {
   });
 
   it("refreshes snapshots without discarding data when HTTP refresh fails", async () => {
-    const start = source.lastIndexOf("  useEffect(() => {", source.indexOf("    setQuotaSnapshots({});"));
+    const start = source.indexOf("  useEffect(() => {", source.indexOf("if (!windowStrategy || !supportsWindowStrategies) return;") - 200);
     const effectSource = source.slice(start, source.indexOf("\n  useEffect(() => {", start + 1));
     const state = { snapshots: null, error: "", refreshing: false };
     const fetch = vi.fn().mockResolvedValueOnce(ok({ snapshots: { account: { fetchedAt: 123, quotas: [] } }, refreshing: false })).mockResolvedValueOnce({ ok: false, status: 503 });
